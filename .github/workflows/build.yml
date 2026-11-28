@@ -1,5 +1,4 @@
 
-
 name: Build bunnylock
 
 on:
@@ -20,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. 验证 Gradle Wrapper
+      # 2. 验证 Gradle Wrapper JAR
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@v6
 
@@ -54,17 +53,32 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      # 7. 编译 Release APK，并输出依赖下载日志
-      - name: Build Release APK
+      # 7. 检查依赖校验基准文件
+      - name: Check Dependency Verification Metadata
+        shell: bash
         run: |
-          ./gradlew assembleRelease \
-            --info \
-            --console=plain \
-            --refresh-dependencies
+          if [ ! -s gradle/verification-metadata.xml ]; then
+            echo "::error::Missing gradle/verification-metadata.xml"
+            echo "::error::Dependency verification baseline is required."
+            exit 1
+          fi
 
-      # 8. 上传生成的 APK
+          echo "Dependency verification metadata found."
+
+      # 8. 严格验证依赖并编译 Release APK
+      - name: Verify Dependencies and Build Release APK
+        run: |
+          ./gradlew \
+            --dependency-verification strict \
+            --console=plain \
+            --info \
+            -Dorg.gradle.dependency.verification.console=verbose \
+            assembleRelease
+
+      # 9. 上传生成的 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: bunnylock-release
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
